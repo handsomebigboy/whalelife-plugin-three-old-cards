@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三张旧牌</title>
+<link rel="stylesheet" href="/plugins/games/three-old-cards/board.css">
+</head>
+<body class="cl-page">
+<div class="cl-app">
+  <header class="cl-head">
+    <h1>三张旧牌</h1>
+    <p id="cl-meta" class="cl-meta">正在读取对局…</p>
+    <p id="cl-level" class="cl-level"></p>
+  </header>
+
+  <details id="cl-rules" class="cl-rules">
+    <summary>规则说明</summary>
+    <div class="cl-rules-body">
+      <p><strong>牌组</strong>：48 张（54 张去掉 4 张 A 和大小王），点数 2~K，<b>K 最大</b>。因为没有 A，顺子最高只能到 J-Q-K。</p>
+      <p><strong>开局</strong>：8 座堡垒各压 1 张暗牌，开局双方都不知道它是什么；双方各 6 张手牌，其余 28 张做摸牌堆。</p>
+      <p><strong>每回合</strong>：先摸 1 张，再把一张手牌放到任意未判定的堡垒前、自己那一侧，每侧最多 3 张。</p>
+      <p><strong>判定</strong>：某一侧放满 3 张就立即判。对方也是 3 张就比牌型；对方不足 3 张时，只要他无论怎么补牌都赢不了你（或一张都没放），你立刻赢下这座堡垒——所以一张牌有时就能拖住对方三张大牌。</p>
+      <p><strong>牌型</strong>：同花顺 &gt; 豹子 &gt; 顺子 &gt; 同花 &gt; 杂牌（对子算杂牌）。同类比点数；点数相同比花色（黑桃 &gt; 红桃 &gt; 梅花 &gt; 方块）；杂牌只比最大牌。</p>
+      <p><strong>换牌</strong>：赢下堡垒时暗牌翻开，你可以用一张手牌与它交换，换出的牌会公开在堡垒里。</p>
+      <p><strong>获胜</strong>：最左与最右两座都归你 / 连续三座归你 / 任意四座归你。全部判定完仍未达成则比占领数，相同判和棋。</p>
+      <p><strong>她的成长</strong>：每打完一局她会记一笔，等级越高，能看到越多分析（局势判定 → 未知牌池 → 推荐落点 → 后果推演）。</p>
+      <p class="cl-tease">还有更多隐藏互动，等你自己解锁。<br>
+        提示：右下角那个框不只是聊天——试探她的底牌、和她讨价还价、劝她放手，
+        都可能真的改变这一局的走向。</p>
+    </div>
+  </details>
+
+  <details id="cl-record" class="cl-rules">
+    <summary>战绩</summary>
+    <div id="cl-record-body" class="cl-rules-body">
+      <p class="cl-hint">还没有对局记录。</p>
+    </div>
+  </details>
+
+  <div class="cl-body">
+    <section class="cl-main">
+      <div id="cl-area" class="cl-area"></div>
+      <div id="cl-start" class="cl-start" hidden>
+        <label class="cl-check"><input type="checkbox" id="cl-invite" checked> 邀请同桌</label>
+        <button id="cl-open" type="button" class="cl-primary">开一局</button>
+        <p class="cl-hint">不勾选的话，陪你的会是内置机器人，她不会记得这局。</p>
+      </div>
+      <div id="cl-recover" class="cl-recover" hidden></div>
+      <div id="cl-settle" class="cl-settle" hidden></div>
+      <p class="cl-slogan">
+        <span class="cl-slogan-line">旧的牌已经打出去了，新的对局已经开始。</span>
+        <span class="cl-slogan-by">三张旧牌 · 谢过这一局，接着发牌，接着舞</span>
+      </p>
+    </section>
+    <aside class="cl-side">
+      <div class="cl-side-head">
+        <span>本桌聊天</span>
+        <span id="cl-players" class="cl-meta"></span>
+      </div>
+      <div id="cl-chat" class="cl-chat" aria-live="polite"></div>
+      <form id="cl-form" class="cl-form">
+        <textarea id="cl-text" rows="2" maxlength="2000" placeholder="和她聊聊——试探她、讨价还价、劝她放手…"></textarea>
+        <div class="cl-form-foot">
+          <span id="cl-hint" class="cl-hint"></span>
+          <div class="cl-form-buttons">
+            <button type="button" id="cl-persuade" class="cl-btn" title="发一句劝她认输的话">劝降</button>
+            <button type="submit" class="cl-primary">发送</button>
+          </div>
+        </div>
+      </form>
+    </aside>
+  </div>
+</div>
+<script type="module" src="/plugins/games/three-old-cards/table.js"></script>
+</body>
+</html>

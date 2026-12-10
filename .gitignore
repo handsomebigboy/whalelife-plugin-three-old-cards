@@ -1,0 +1,14 @@
+# 运行时数据，不进仓库
+data/
+
+# 依赖与构建产物
+node_modules/
+dist/
+.artifacts/
+*.wlpkg.gz
+
+# 编辑器与系统
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
