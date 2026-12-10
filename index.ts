@@ -19,6 +19,9 @@ const assets = [
   ['board.js', 'text/javascript; charset=utf-8'],
   ['board.css', 'text/css; charset=utf-8'],
   ['table.js', 'text/javascript; charset=utf-8'],
+  ['guide.js', 'text/javascript; charset=utf-8'],
+  ['tour.js', 'text/javascript; charset=utf-8'],
+  ['tour.json', 'application/json; charset=utf-8'],
 ] as const;
 const tableUrl = new URL('./web/table.html', import.meta.url);
 
@@ -37,6 +40,8 @@ export async function apply(ctx: any) {
   const games = ctx.get('games');
 
   // 棋力与战绩：每个人格各自积累，存在本插件自己的 data/ 里。
+  // 教学局开关：页面先 POST 到这里，下一次开桌就带教学模式
+  let tutorialNext = false;
   let progress = defaultProgress();
   try {
     progress = normalizeProgress(await ctx.config.read(PROGRESS_FILE));
@@ -52,10 +57,22 @@ export async function apply(ctx: any) {
     },
   });
 
+  // 把教学模式注入下一局的状态（平台的开桌参数只认 inviteWhale/botCount）
+  const baseNewGame = adapter.newGame;
+  adapter.newGame = function newGame(seating: any) {
+    const state = baseNewGame(seating);
+    if (tutorialNext && state && typeof state === 'object') {
+      state.tutorial = true;
+      tutorialNext = false;
+    }
+    return state;
+  };
+
   const baseAct = adapter.act;
   adapter.act = function act(state: any, action: any) {
     const result = baseAct(state, action);
-    if (!state.finished && result.state?.finished) {
+    // 主动收桌不算对局，别污染战绩。
+    if (!state.finished && result.state?.finished && result.state.result?.outcome !== 'quit' && !result.state.tutorial) {
       const key = personaKey(state?.seats?.[1]?.name);
       progress = recordGame(progress, key, {
         outcome: result.state.result?.outcome ?? 'draw',
@@ -68,11 +85,18 @@ export async function apply(ctx: any) {
 
   await games.registerGame(info, adapter, ctx.signal);
 
+  // 教学开关：只接受 POST，页面点「新手引导」时调用
+  ctx.web.api(base + 'tutorial', (_req: any, res: any) => {
+    tutorialNext = true;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ ok: true }));
+  });
+
   // 本插件自己的桌面页：堡垒图占主区，聊天在右侧。
   ctx.web.page(base + 'table', async (_req: any, res: any) => {
     const html = await readFile(tableUrl, 'utf8');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.end(html);
   }, { title, settings: true, navigation: true });
 
@@ -89,7 +113,7 @@ export async function apply(ctx: any) {
     ctx.web.page(base + name, async (_req: any, res: any) => {
       const body = await readFile(url);
       res.setHeader('Content-Type', mime);
-      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Cache-Control', 'no-store, must-revalidate');
       res.end(body);
     });
   }

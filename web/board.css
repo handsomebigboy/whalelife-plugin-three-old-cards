@@ -61,6 +61,7 @@
   grid-template-columns: repeat(8, minmax(78px, 1fr));
   gap: 8px;
   max-width: 940px;
+  padding: 10px 8px 4px;
   margin: 0 auto;
   overflow-x: auto;
   padding-bottom: 4px;
@@ -669,4 +670,356 @@
   .cl-body { grid-template-columns: 1fr; }
   .cl-side { max-height: none; }
   .cl-forts { grid-template-columns: repeat(4, minmax(78px, 1fr)); }
+}
+
+/* ===== 关键：hidden 必须真的隐藏 =====
+   .cl-start / .cl-settle 设了 display:grid，会盖掉 [hidden] 的默认 display:none，
+   导致对局中"开一局"面板一直显示。 */
+[hidden] { display: none !important; }
+
+/* ===== 顶栏工具按钮 ===== */
+.cl-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cl-tools { display: flex; gap: 8px; }
+
+/* ===== 对局中的控制条 ===== */
+.cl-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px dashed #e2c4c8;
+  border-radius: 12px;
+  background: #fdf7f7;
+}
+
+.cl-controls .cl-hint { margin: 0; }
+
+.cl-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ===== 全屏 ===== */
+/* 全屏时铺满：去掉 1580px 上限，否则两侧露出黑色的 ::backdrop */
+.cl-app:fullscreen {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  padding: 22px 30px 40px;
+  overflow: auto;
+  background: #f5f6fa;
+}
+
+/* 浏览器默认把背景板涂黑，改成和页面同一底色 */
+.cl-app::backdrop {
+  background: #f5f6fa;
+}
+
+.cl-app:fullscreen .cl-body {
+  max-width: none;
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+.cl-app:fullscreen .cl-main { min-height: 68vh; }
+.cl-app:fullscreen .cl-side { max-height: calc(100vh - 180px); }
+
+/* 全屏下把牌桌放大：堡垒更宽、牌更大、手牌居中 */
+.cl-app:fullscreen .cl-forts {
+  max-width: 1380px;
+  padding: 16px 14px 8px;
+  grid-template-columns: repeat(8, minmax(112px, 1fr));
+  gap: 12px;
+}
+
+.cl-app:fullscreen .cl-fort {
+  padding: 12px 8px;
+  gap: 8px;
+  border-radius: 16px;
+}
+
+.cl-app:fullscreen .cl-fort-head { font-size: 14px; }
+
+.cl-app:fullscreen .cl-chip {
+  width: 76px;
+  height: 50px;
+  font-size: 15px;
+}
+
+.cl-app:fullscreen .cl-card {
+  width: 42px;
+  height: 56px;
+  font-size: 15px;
+}
+
+.cl-app:fullscreen .cl-hand {
+  padding: 18px 20px;
+}
+
+.cl-app:fullscreen .cl-hand-title {
+  font-size: 14px;
+  text-align: center;
+}
+
+.cl-app:fullscreen .cl-hand-row {
+  justify-content: center;
+  gap: 14px;
+}
+
+.cl-app:fullscreen .cl-hand .cl-card {
+  width: 86px;
+  height: 120px;
+  font-size: 18px;
+}
+
+.cl-app:fullscreen .cl-deck {
+  font-size: 16px;
+  font-weight: 600;
+  color: #4a4f60;
+}
+
+.cl-app:fullscreen .cl-status { font-size: 15px; }
+.cl-app:fullscreen .cl-turn { font-size: 17px; }
+.cl-app:fullscreen .cl-swap-row { justify-content: center; }
+/* ===== 新手引导 ===== */
+.cl-guide {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 24, 40, .45);
+}
+
+.cl-guide-box {
+  width: min(680px, 100%);
+  max-height: 86vh;
+  overflow: auto;
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(20, 24, 40, .28);
+}
+
+.cl-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cl-guide-step {
+  font-size: 12px;
+  letter-spacing: .08em;
+  color: var(--cl-muted);
+}
+
+.cl-guide-say {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid #e6e2ff;
+  border-radius: 14px;
+  background: #f6f4ff;
+}
+
+.cl-guide-who { font-size: 12px; font-weight: 700; color: #6b63b8; }
+.cl-guide-text { font-size: 14px; line-height: 1.75; color: #2b2f3d; }
+.cl-guide-text strong { color: #4b3fd0; }
+
+.cl-guide-demo {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--cl-line);
+  border-radius: 12px;
+  background: #fafafc;
+}
+
+.cl-guide-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cl-guide-dots { display: flex; gap: 5px; }
+
+.cl-guide-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #dcdce8;
+}
+
+.cl-guide-dot.is-on { background: var(--cl-accent); }
+
+/* 引导里的小示意图 */
+.cl-g-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cl-g-tag { min-width: 52px; font-size: 12px; color: var(--cl-muted); }
+.cl-g-note { margin: 0; font-size: 12px; line-height: 1.6; color: #6b7080; }
+
+.cl-g-fort {
+  display: flex;
+  gap: 3px;
+  min-height: 42px;
+  padding: 4px 6px;
+  border: 1px solid var(--cl-line);
+  border-radius: 8px;
+  background: #fff;
+  align-items: center;
+}
+
+.cl-g-fort.is-mine { border-color: #b9d7c0; background: #f2fbf4; }
+.cl-g-fort.is-hers { border-color: #e6c6c6; background: #fdf4f4; }
+.cl-g-fort.is-won-you { border-color: #2f8f4e; background: #e8f7ed; }
+.cl-g-fort.is-won-ai { border-color: #c0392b; background: #fdeceb; }
+
+.cl-g-chip {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 34px;
+  border: 1px solid var(--cl-line);
+  border-radius: 5px;
+  background: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cl-g-chip.is-red { color: #c0392b; }
+
+.cl-g-chip.is-back {
+  border-color: #574fa3;
+  background: repeating-linear-gradient(45deg, #6a63b8, #6a63b8 3px, #574fa3 3px, #574fa3 6px);
+}
+/* 操作失败提示：不再无声失败 */
+.cl-alert {
+  display: block;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #f3c9c5;
+  border-radius: 10px;
+  background: #fdeceb;
+  color: #a02b20;
+  font-size: 13px;
+  line-height: 1.6;
+}
+/* 教练提示（人机对局时出现） */
+
+/* 回放面板要宽一些，才放得下八座堡垒 */
+.cl-tour-box { width: min(1180px, 96vw); }
+.cl-tour-box .cl-forts { max-width: none; }
+/* 规则说明里的示意图区 */
+.cl-gallery {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--cl-line);
+}
+/* ===== 教学：左侧教练栏 ===== */
+.cl-play {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+/* 只有解说可见时才让出左栏 */
+/* 普通模式：解说在棋盘上方，单列，避免挤压 */
+.cl-play:has(.cl-coach:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 全屏才分左右两栏 */
+.cl-app:fullscreen .cl-play:has(.cl-coach:not([hidden])) {
+  grid-template-columns: 360px minmax(0, 1fr);
+}
+
+.cl-coach {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid #d9d4f7;
+  border-left: 4px solid #6b63b8;
+  border-radius: 14px;
+  background: #f6f4ff;
+  color: #2b2660;
+  font-size: 15px;
+  line-height: 1.8;
+  align-self: center;
+}
+
+.cl-coach-who {
+  justify-self: start;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: #6b63b8;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+.cl-coach-text { font-size: 15px; }
+
+/* 全屏时更大 */
+.cl-app:fullscreen .cl-play:has(.cl-coach:not([hidden])) {
+  grid-template-columns: 360px minmax(0, 1fr);
+}
+
+.cl-app:fullscreen .cl-coach { padding: 20px 22px; }
+.cl-app:fullscreen .cl-coach-text { font-size: 17px; line-height: 1.9; }
+.cl-app:fullscreen .cl-coach-who { font-size: 14px; }
+
+/* 窄屏放不下两列，改回上下 */
+@media (max-width: 1180px) {
+  .cl-play:has(.cl-coach:not([hidden])),
+  .cl-app:fullscreen .cl-play:has(.cl-coach:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cl-coach { position: static; }
+}
+/* 聊天/解说里的红桃方块 */
+.cl-red-suit { color: #c0392b; }
+
+/* 教学弹窗：字更大、面板更宽 */
+.cl-guide-box { width: min(760px, 100%); }
+.cl-guide-text { font-size: 16px; line-height: 1.85; }
+.cl-guide-step { font-size: 13px; }
+.cl-guide-say { padding: 14px 16px; }
+/* 她的手牌（背面牌） */
+.cl-their-hand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.cl-their-hand-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #4a4f60;
+}
+
+.cl-their-hand-row {
+  display: flex;
+  gap: 5px;
+}
+
+.cl-their-hand-row .cl-card {
+  width: 22px;
+  height: 30px;
+  border-radius: 4px;
 }

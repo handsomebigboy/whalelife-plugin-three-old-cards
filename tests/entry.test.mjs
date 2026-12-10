@@ -3,6 +3,7 @@
  * Additional terms under AGPLv3 Section 7: see LICENSE-ADDITIONAL.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { apply } from '../index.ts';
 import * as board from '../web/board.js';
@@ -181,6 +182,15 @@ test('每个页面都在 /plugins/games/three-old-cards/ 下并带正确类型',
   assert.match(served.body, /cl-persuade/, '缺少劝降按钮');
   // 页脚手记
   assert.match(served.body, /旧的牌已经打出去了/, '缺少页脚手记');
+  // 新手引导 / 全屏 / 结束对局
+  assert.match(served.body, /id="cl-guide"/, '缺少新手引导按钮');
+  assert.match(served.body, /id="cl-full"/, '缺少全屏按钮');
+  assert.match(served.body, /id="cl-quit"/, '缺少结束对局按钮');
+  assert.match(served.body, /id="cl-controls"/, '缺少对局控制条');
+  assert.ok(ctx.pages.some(item => item.path.endsWith('/guide.js')), 'guide.js 必须注册为静态资源');
+  assert.ok(ctx.pages.some(item => item.path.endsWith('/tour.js')), 'tour.js 必须注册为静态资源');
+  assert.ok(ctx.pages.some(item => item.path.endsWith('/tour.json')), 'tour.json 必须注册为静态资源');
+  assert.ok(ctx.apis.some(item => item.path.endsWith('/tutorial')), '教学开关必须注册为 POST 接口');
 
   for (const [name, type] of [['board.js', 'text/javascript'], ['board.css', 'text/css'], ['table.js', 'text/javascript']]) {
     const page = ctx.pages.find(item => item.path === '/plugins/games/three-old-cards/' + name);
@@ -211,7 +221,8 @@ test('棋盘画出 8 座堡垒与自己的手牌，暗牌不外露', () => {
   assert.equal(handCards.length, state.hands[0].length, '自己的手牌全部可点');
   // 暗牌在开出前只显示背面
   const backs = findAll(result, node => hasClass(node, 'is-back'));
-  assert.equal(backs.length, 8);
+  // 8 张堡垒暗牌 + 她的手牌背面（只表示张数，不泄露牌面）
+  assert.equal(backs.length, 8 + state.hands[1].length);
   // 对手手牌一张都不能出现在 DOM 里（按牌 id 精确检查，不靠文本）
   const shown = new Set(findAll(result, node => node.dataset?.card).map(node => node.dataset.card));
   for (const card of state.hands[1]) {
@@ -473,6 +484,16 @@ test('换牌面板里的花色按红黑上色（红桃方块不能是黑的）',
     const redText = reds.map(node => node.textContent).join('');
     assert.match(redText, /[♥♦]/, '红色花色应当是 ♥ 或 ♦');
   });
+});
+
+test('教学内容覆盖牌型、空门与胜负条件', () => {
+  const guide = readFileSync(new URL('../web/guide.js', import.meta.url), 'utf8');
+  for (const topic of ['同花顺', '豹子', '顺子', '杂牌', '空门', '两端', '三张']) {
+    assert.ok(guide.includes(topic), '教学里缺少要点：' + topic);
+  }
+  const tour = JSON.parse(readFileSync(new URL('../web/tour.json', import.meta.url), 'utf8'));
+  assert.ok(Array.isArray(tour.frames) && tour.frames.length >= 8, '回放帧数太少');
+  assert.ok(tour.frames.at(-1).view.result, '回放必须能看到终局');
 });
 
 test('席位与结算面板能渲染，缺字段也不抛错', () => {

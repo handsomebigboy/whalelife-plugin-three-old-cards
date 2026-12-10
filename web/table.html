@@ -4,12 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>三张旧牌</title>
-<link rel="stylesheet" href="/plugins/games/three-old-cards/board.css">
+<link rel="stylesheet" href="/plugins/games/three-old-cards/board.css?v=0.12.8">
 </head>
 <body class="cl-page">
 <div class="cl-app">
   <header class="cl-head">
-    <h1>三张旧牌</h1>
+    <div class="cl-head-row">
+      <h1>三张旧牌</h1>
+      <div class="cl-tools">
+        <button type="button" id="cl-guide" class="cl-btn">新手引导</button>
+        <button type="button" id="cl-full" class="cl-btn">全屏</button>
+      </div>
+    </div>
     <p id="cl-meta" class="cl-meta">正在读取对局…</p>
     <p id="cl-level" class="cl-level"></p>
   </header>
@@ -40,7 +46,20 @@
 
   <div class="cl-body">
     <section class="cl-main">
-      <div id="cl-area" class="cl-area"></div>
+      <div class="cl-play">
+        <aside id="cl-coach" class="cl-coach" hidden></aside>
+        <div class="cl-area-wrap">
+          <div id="cl-area" class="cl-area"></div>
+        </div>
+      </div>
+      <p id="cl-alert" class="cl-alert" hidden></p>
+      <div id="cl-controls" class="cl-controls" hidden>
+        <span id="cl-control-hint" class="cl-hint">想收手随时可以结束，这一局不会记进战绩。</span>
+        <div class="cl-form-buttons">
+          <button type="button" id="cl-quit" class="cl-btn is-danger">结束这一局</button>
+          <button type="button" id="cl-again" class="cl-primary" hidden>再来一局</button>
+        </div>
+      </div>
       <div id="cl-start" class="cl-start" hidden>
         <label class="cl-check"><input type="checkbox" id="cl-invite" checked> 邀请同桌</label>
         <button id="cl-open" type="button" class="cl-primary">开一局</button>
@@ -71,7 +90,8 @@
       </form>
     </aside>
   </div>
+  <div id="cl-guide-root" class="cl-guide" hidden></div>
 </div>
-<script type="module" src="/plugins/games/three-old-cards/table.js"></script>
+<script type="module" src="/plugins/games/three-old-cards/table.js?v=0.12.8"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@
 import {
   DECK as ALL_CARDS, cardLabel, compareKeys, evaluate, isCard, shuffled,
 } from './cards.mjs';
-import { buildModelView, canOpponentBeat, combinations, handDetail, ratePlacement } from './analyze.mjs';
+import { buildModelView, canOpponentBeat, combinations, handDetail, ratePlacement, recommendActions } from './analyze.mjs';
 
 export const FORTS = 8;
 export const HAND_SIZE = 6;
@@ -289,12 +289,38 @@ function resolveSwap(state, action) {
 }
 
 export function act(state, action) {
+  const before = state.forts.map(fort => fort.winner);
+  const result = actInner(state, action);
+  // 教学局：把"某个堡垒刚刚易主"这件事抛给页面，用来弹解说
+  if (result.state?.tutorial && Array.isArray(result.state.forts)) {
+    const changes = [];
+    result.state.forts.forEach((fort, index) => {
+      if (fort.winner && fort.winner !== before[index]) {
+        changes.push({ id: 'f' + index + 'r' + (result.state.round ?? 0), fort: index + 1, winner: fort.winner });
+      }
+    });
+    if (changes.length) result.state.tutorialEvents = changes;
+  }
+  return result;
+}
+
+function actInner(state, action) {
   if (state.finished) throw Error('这一局已经结束了');
   if (String(action) === 'surrender') {
     if (state.pendingSwap) throw Error('先把这次换牌决定做完');
     return surrender(state);
   }
+  if (String(action) === 'quit') return quit(state);
   return state.pendingSwap ? resolveSwap(state, action) : place(state, action);
+}
+
+/** 结束对局：玩家主动收桌，不算胜负。 */
+function quit(state) {
+  const text = '你结束了这一局，没有分出胜负。';
+  return {
+    state: { ...state, finished: true, pendingSwap: null, quit: true, result: { outcome: 'quit', text } },
+    events: [text],
+  };
 }
 
 /** 认输：当前行动方直接判负。 */
@@ -336,6 +362,7 @@ export function actionsFor(state) {
     }
   }
   actions.push({ id: 'surrender', label: '投降（认输）' });
+  actions.push({ id: 'quit', label: '结束这一局' });
   return actions;
 }
 
@@ -370,7 +397,45 @@ export function view(state) {
       : null,
     finished,
     result: finished && state.result ? { outcome: state.result.outcome, text: state.result.text } : null,
-    surrenderedBy: state.surrenderedBy ?? null,
+    // 人机对局时给一条"教练提示"：这是给小白的引导，不参与胜负
+    coach: (() => {
+      if (state.finished || state.pendingSwap) return null;
+      if (!state.tutorial && state.seats?.[1]?.role !== 'bot') return null;
+      if (currentSeat(state) !== 0) return null;
+      const picks = recommendActions({ hands: state.hands, forts: state.forts }, 0, { limit: 1 });
+      const best = picks[0];
+      if (!best) return null;
+      const hint = best.verdict === 'win' ? '这样能直接拿下这座'
+        : best.verdict === 'lose' ? '这样会输掉这座'
+          : best.verdict === 'draw' ? '这样是平手'
+            : '先占住，等后面补牌';
+      return '试试把 ' + cardLabel(best.card) + ' 放到堡垒 ' + best.fort + '（' + hint + '），不行也没关系。';
+    })(),    surrenderedBy: state.surrenderedBy ?? null,
+    // 教学解说：刚发生了什么 + 现在该做什么
+    tutorialTip: (() => {
+      if (!state.tutorial || state.finished) return null;
+      const parts = [];
+      const last = state.last;
+      if (last && last.seat === 1) {
+        const fort = state.forts[last.fort - 1];
+        const mine = fort?.cards?.[0]?.length ?? 0;
+        const hers = fort?.cards?.[1]?.length ?? 0;
+        if (fort?.winner === 1) parts.push('她把堡垒 ' + last.fort + ' 拿下了，因为她那边先凑齐了三张。');
+        else if (mine > 0 && hers === 1) parts.push('她必须在这儿顶一张：你那边已经放了 ' + mine + ' 张，她一张不放的话，你凑满三张就直接赢走这座。');
+        else parts.push('她把 ' + cardLabel(last.card) + ' 放到堡垒 ' + last.fort + '，那边她现在有 ' + hers + ' 张。');
+      }
+      if (last && last.seat === 0) {
+        const fort = state.forts[last.fort - 1];
+        const count = fort?.cards?.[0]?.length ?? 0;
+        parts.push('你把 ' + cardLabel(last.card) + ' 放到堡垒 ' + last.fort + '，那里你现在有 ' + count + ' 张');
+        if (fort?.winner === 0) parts.push('这座归你了');
+        else if (fort?.winner === 1) parts.push('可惜，这座被她拿走了');
+        parts[0] = parts[0] + '。';
+      }
+      if (currentSeat(state) === 0) parts.push('轮到你：先点一张手牌，再点一座堡垒。');
+      return parts.join(' ') || null;
+    })(),    tutorial: Boolean(state.tutorial),
+    tutorialEvents: Array.isArray(state.tutorialEvents) ? state.tutorialEvents.map(item => ({ ...item })) : [],
     rankings: finished ? [...state.seats.keys()].map(seat => ({
       seat,
       name: state.seats[seat].name,

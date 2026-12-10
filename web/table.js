@@ -4,6 +4,7 @@
  */
 // 三张旧牌 自己的桌面页：堡垒图占主区，聊天在右侧。只走平台的公开 HTTP 接口。
 import { renderGame, resetSelection } from './board.js';
+import { mountRulesGallery } from './guide.js';
 
 const API = '/plugins/games/api';
 const GAME = 'three-old-cards';
@@ -19,6 +20,16 @@ const startPanel = document.getElementById('cl-start');
 const openButton = document.getElementById('cl-open');
 const invite = document.getElementById('cl-invite');
 const settle = document.getElementById('cl-settle');
+const controls = document.getElementById('cl-controls');
+const quitButton = document.getElementById('cl-quit');
+const againButton = document.getElementById('cl-again');
+const controlsHint = document.getElementById('cl-control-hint');
+const alertLine = document.getElementById('cl-alert');
+const coachLine = document.getElementById('cl-coach');
+const guideButton = document.getElementById('cl-guide');
+const fullButton = document.getElementById('cl-full');
+// 轮到她时点结束：先排队，等她这一手走完立刻收局
+let quitQueued = false;
 const recover = document.getElementById('cl-recover');
 const chatList = document.getElementById('cl-chat');
 const playersLabel = document.getElementById('cl-players');
@@ -63,6 +74,32 @@ function nameOf(match, seat) {
   return match?.view?.players?.[seat]?.name ?? '同桌';
 }
 
+// 把文本里的 ♥ ♦ 染红（聊天和解说都用到）
+function paintSuits(text) {
+  const frag = document.createDocumentFragment();
+  let buffer = '';
+  const flush = () => {
+    if (!buffer) return;
+    const span = document.createElement('span');
+    span.textContent = buffer;
+    frag.append(span);
+    buffer = '';
+  };
+  for (const ch of String(text ?? '')) {
+    if (ch === '♥' || ch === '♦') {
+      flush();
+      const span = document.createElement('span');
+      span.className = 'cl-red-suit';
+      span.textContent = ch;
+      frag.append(span);
+    } else {
+      buffer += ch;
+    }
+  }
+  flush();
+  return frag;
+}
+
 function renderChat(match) {
   const events = (match?.events ?? []).filter(event => event.kind === 'chat');
   if (events.length === chatCount && chatList.childElementCount) return;
@@ -81,7 +118,7 @@ function renderChat(match) {
     who.textContent = nameOf(match, event.seat) + (event.phase === 'postgame' ? ' · 局后' : '');
     const body = document.createElement('p');
     body.className = 'cl-bubble-text';
-    body.textContent = event.text;
+    body.append(paintSuits(event.text));
     row.append(who, body);
     chatList.append(row);
   }
@@ -154,19 +191,12 @@ function renderSettlement(match) {
   else if (match.contextMode === 'off') line.textContent = '这局没有邀请她，只留了本地记录。';
   else line.textContent = '这局已记在游戏平台的历史里，也可以回主干会话里继续聊。';
   settle.append(line);
-  const again = document.createElement('button');
-  again.type = 'button';
-  again.className = 'cl-primary';
-  again.textContent = '再来一局';
-  again.addEventListener('click', () => {
-    current = null;
-    render();
-  });
-  settle.append(again);
+
 }
 
 function render() {
   const match = current?.match ?? null;
+  if (controls) controls.hidden = true;
   if (!data) return;
   if (!data.games?.some(game => game.id === GAME)) {
     meta.textContent = '三张旧牌 插件未启用。';
@@ -186,7 +216,9 @@ function render() {
   }
 
   if (!match || settled(match)) {
-    startPanel.hidden = false;
+    quitQueued = false;
+    startPanel.hidden = Boolean(match);
+    updateControls(match);
     meta.textContent = match ? '上一局已结束' : '还没有开局';
     playersLabel.textContent = '';
     resetSelection();
@@ -205,8 +237,12 @@ function render() {
 
   startPanel.hidden = true;
   settle.hidden = true;
+  if (controls) {
+    controls.hidden = false;
+  }
+  updateControls(match);
   const players = match.view?.players ?? [];
-  meta.textContent = players.map(player => player.name).join(' vs ')
+  meta.textContent = (match.view?.tutorial ? '教学局 · 不计战绩 · ' : '') + players.map(player => player.name).join(' vs ')
     + ' · 已放 ' + (match.view?.round ? match.view.round - 1 : 0) + ' 张';
   if (levelLine) {
     const skill = match.view?.level || 1;
@@ -217,6 +253,24 @@ function render() {
   playersLabel.textContent = match.view?.finished ? '已结算'
     : waiting ? (waiting.seat === 0 ? '等你换牌' : '等她换牌')
       : (match.view?.current === 0 ? '轮到你了' : '等她出牌');
+  if (coachLine) {
+    const said = match.view?.tutorialTip;
+    const advice = match.view?.coach;
+    const lines = [said, advice].filter(Boolean);
+    coachLine.replaceChildren();
+    if (lines.length) {
+      const who = document.createElement('span');
+      who.className = 'cl-coach-who';
+      who.textContent = '小鲸正在引导';
+      const text = document.createElement('span');
+      text.className = 'cl-coach-text';
+      text.append(paintSuits(lines.join('　')));
+      coachLine.append(who, text);
+    }
+    coachLine.hidden = lines.length === 0;
+  }
+  if (match.view?.tutorial) showFinal(match);
+  showTutorialEvent(match);
   renderGame(area, match, { onPlace: place, onSelect: () => render() });
   renderChat(match);
   renderAlerts(match);
@@ -332,32 +386,43 @@ async function place(actionId) {
   try {
     await post({ op: 'action', id: current.match.id, version: current.match.version, action: actionId });
     resetSelection();
+    if (alertLine) alertLine.hidden = true;
   } catch (error) {
     hint.textContent = error.message;
+    if (alertLine) { alertLine.textContent = '这一下没成功：' + error.message; alertLine.hidden = false; }
   } finally {
     busy = false;
     refresh();
   }
 }
 
-openButton.addEventListener('click', async () => {
+async function startGame(seating) {
   if (busy) return;
   busy = true;
-  openButton.disabled = true;
+  if (openButton) openButton.disabled = true;
   try {
-    await post({ op: 'start', gameId: GAME, seating: { inviteWhale: invite.checked } });
+    const withWhale = seating?.inviteWhale ?? invite.checked;
+    await post({ op: 'start', gameId: GAME, seating: { inviteWhale: withWhale } });
     current = null;
     chatCount = -1;
     lastFinished = false;
+    quitQueued = false;
     resetSelection();
+    if (alertLine) alertLine.hidden = true;
     await refresh();
   } catch (error) {
     hint.textContent = error.message;
+    if (alertLine) {
+      alertLine.textContent = '开不了局：' + error.message;
+      alertLine.hidden = false;
+    }
   } finally {
     busy = false;
-    openButton.disabled = false;
+    if (openButton) openButton.disabled = false;
   }
-});
+}
+
+openButton?.addEventListener('click', startGame);
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
@@ -375,6 +440,197 @@ form.addEventListener('submit', async event => {
     busy = false;
   }
 });
+
+mountRulesGallery();
+// 新手引导：先在插件里打开教学模式，然后直接开一局跟她打的教学局
+guideButton?.addEventListener('click', async () => {
+  if (busy) return;
+  busy = true;
+  try {
+    if (invite) invite.checked = true;
+    const response = await fetch('/plugins/games/three-old-cards/tutorial', { method: 'POST' });
+    if (!response.ok) throw Error('HTTP ' + response.status);
+  } catch (error) {
+    if (alertLine) {
+      alertLine.textContent = '教学局开不了：' + error.message;
+      alertLine.hidden = false;
+    }
+    busy = false;
+    return;
+  }
+  busy = false;
+  startGame();
+});
+fullButton?.addEventListener('click', toggleFullscreen);
+quitButton?.addEventListener('click', tryQuit);
+
+function tryQuit() {
+  const match = current?.match;
+  if (!match) return;
+  if (match.view?.current === 0 && !match.view?.pendingSwap) {
+    quitQueued = false;
+    place('quit');
+    return;
+  }
+  quitQueued = true;
+  render();
+}
+
+// ---- 终局弹窗：赢或输都给一句话收尾 ----
+const finalShown = new Set();
+
+function showFinal(match) {
+  if (!match.view?.tutorial || !match.view?.finished) return;
+  const key = 'final-' + match.id;
+  if (finalShown.has(key)) return;
+  finalShown.add(key);
+  const root = document.getElementById('cl-guide-root');
+  if (!root) return;
+  root.hidden = false;
+  root.replaceChildren();
+  const outcome = match.view?.result?.outcome;
+  const title = outcome === 'you' ? '你赢下了这局' : outcome === 'ai' ? '她赢了这局' : '这局结束';
+  const text = outcome === 'you'
+    ? '你凑到了获胜条件，这局是你的。记住刚才怎么赢的：抢两端、别留空门、第三张牌想清楚再放。'
+    : outcome === 'ai'
+      ? '这局她赢了。看看是哪一步让她先成型——下一局把空门补上，别让她白拿一座。'
+      : match.view?.result?.text ?? '这一局结束了。';
+  const box = document.createElement('div');
+  box.className = 'cl-guide-box';
+  const head = document.createElement('div');
+  head.className = 'cl-guide-head';
+  const label = document.createElement('span');
+  label.className = 'cl-guide-step';
+  label.textContent = title;
+  head.append(label);
+  box.append(head);
+  const say = document.createElement('div');
+  say.className = 'cl-guide-say';
+  const who = document.createElement('span');
+  who.className = 'cl-guide-who';
+  who.textContent = '小鲸';
+  const body = document.createElement('span');
+  body.className = 'cl-guide-text';
+  body.textContent = text;
+  say.append(who, body);
+  box.append(say);
+  const foot = document.createElement('div');
+  foot.className = 'cl-guide-foot';
+  const nav = document.createElement('div');
+  nav.className = 'cl-form-buttons';
+  const ok = document.createElement('button');
+  ok.className = 'cl-btn';
+  ok.type = 'button';
+  ok.textContent = '知道了';
+  ok.addEventListener('click', () => { root.hidden = true; root.replaceChildren(); });
+  const again = document.createElement('button');
+  again.className = 'cl-primary';
+  again.type = 'button';
+  again.textContent = '再来一局';
+  again.addEventListener('click', () => {
+    root.hidden = true;
+    root.replaceChildren();
+    quitQueued = false;
+    const withWhale = current?.match?.view?.players?.some(player => player.role === 'whale') ?? true;
+    startGame({ inviteWhale: withWhale });
+  });
+  nav.append(ok, again);
+  foot.append(nav);
+  box.append(foot);
+  root.append(box);
+}
+// ---- 教学弹窗：堡垒易主时讲一次"输赢是暂时的" ----
+const seenEvents = new Set();
+
+function showTutorialEvent(match) {
+  if (match.view?.finished) return;
+  const events = match.view?.tutorialEvents ?? [];
+  const next = events.find(event => !seenEvents.has(event.id));
+  if (!next) return;
+  seenEvents.add(next.id);
+  const root = document.getElementById('cl-guide-root');
+  if (!root) return;
+  root.hidden = false;
+  root.replaceChildren();
+
+  const box = document.createElement('div');
+  box.className = 'cl-guide-box';
+  const head = document.createElement('div');
+  head.className = 'cl-guide-head';
+  const label = document.createElement('span');
+  label.className = 'cl-guide-step';
+  label.textContent = '堡垒 ' + next.fort + ' ' + (next.winner === 0 ? '归你' : next.winner === 1 ? '归她' : '打平');
+  head.append(label);
+  box.append(head);
+
+  const say = document.createElement('div');
+  say.className = 'cl-guide-say';
+  const who = document.createElement('span');
+  who.className = 'cl-guide-who';
+  who.textContent = '小鲸';
+  const text = document.createElement('span');
+  text.className = 'cl-guide-text';
+  text.textContent = '这一座先分出了归属，但输赢是暂时的——整局的胜负看的是：最左和最右两座都归一人，或者连着三座，或者任意四座。'
+    + '接下来赢下这一座的人可以翻开暗牌、用一张手牌把它换走（换出的牌会公开）。轮到你换的时候，下面会直接出现可选的牌。';
+  say.append(who, text);
+  box.append(say);
+
+  const foot = document.createElement('div');
+  foot.className = 'cl-guide-foot';
+  const nav = document.createElement('div');
+  nav.className = 'cl-form-buttons';
+  const ok = document.createElement('button');
+  ok.className = 'cl-primary';
+  ok.type = 'button';
+  ok.textContent = '知道了';
+  ok.addEventListener('click', () => { root.hidden = true; root.replaceChildren(); });
+  nav.append(ok);
+  foot.append(nav);
+  box.append(foot);
+
+  root.append(box);
+}
+// 控制条：进行中显示"结束这一局"，结束后原地换成"再来一局"
+function updateControls(match) {
+  if (!controls) return;
+  if (!match) { controls.hidden = true; return; }
+  controls.hidden = false;
+  const finished = Boolean(match.finished);
+  if (quitButton) {
+    quitButton.hidden = finished;
+    if (!finished) {
+      const mine = match.view?.current === 0 && !match.view?.pendingSwap;
+      quitButton.disabled = false;
+      quitButton.textContent = quitQueued ? '等她这一手走完就结束…' : '结束这一局';
+      quitButton.title = mine ? '' : '现在轮到她，点一下会在她这手走完后收局';
+      if (quitQueued && mine) { quitQueued = false; place('quit'); }
+    }
+  }
+  if (againButton) againButton.hidden = !finished;
+  if (controlsHint) {
+    controlsHint.textContent = finished
+      ? '这局结束了。'
+      : '想收手随时可以结束，这一局不会记进战绩。';
+  }
+}
+
+againButton?.addEventListener('click', () => {
+  quitQueued = false;
+  const withWhale = current?.match?.view?.players?.some(player => player.role === 'whale') ?? true;
+  startGame({ inviteWhale: withWhale });
+});
+document.addEventListener('fullscreenchange', () => {
+  if (fullButton) fullButton.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
+});
+
+function toggleFullscreen() {
+  const app = document.querySelector('.cl-app');
+  if (!document.fullscreenElement) {
+    (app?.requestFullscreen?.() ?? Promise.resolve()).then(() => { app.scrollTop = 0; }).catch(() => {});
+  } else {
+    (document.exitFullscreen?.() ?? Promise.resolve()).catch(() => {});
+  }
+}
 
 persuade?.addEventListener('click', async () => {
   if (!current?.match || busy) return;

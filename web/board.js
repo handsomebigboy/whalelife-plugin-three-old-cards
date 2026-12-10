@@ -284,6 +284,15 @@ export function renderGame(container, match, handlers) {
   const swap = buildSwap(match, handlers);
   if (swap) wrap.append(swap);
 
+  // 她的手牌：只显示张数，用背面牌表示
+  const herHand = el('div', 'cl-their-hand');
+  herHand.append(el('span', 'cl-their-hand-title',
+    playerOf(match, 1).name + '的手牌（' + (view.hands?.[1]?.length ?? 0) + ' 张）'));
+  const herRow = el('div', 'cl-their-hand-row');
+  for (let i = 0; i < (view.hands?.[1]?.length ?? 0); i++) herRow.append(backNode());
+  herHand.append(herRow);
+  wrap.append(herHand);
+
   const forts = el('div', 'cl-forts');
   (view.forts ?? []).forEach((fort, index) => forts.append(buildFort(match, fort, index, handlers)));
   wrap.append(forts);

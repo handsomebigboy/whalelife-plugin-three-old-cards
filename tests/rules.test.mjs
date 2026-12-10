@@ -58,12 +58,12 @@ test('同一副牌不同种子会不同，同种子完全一致', () => {
   assert.notDeepEqual(a.hands, c.hands);
 });
 
-test('视图：8 个堡垒、开局 57 个合法动作（含投降）、隐藏信息不外露', () => {
+test('视图：8 个堡垒、开局动作 = 落点 + 投降 + 结束对局、隐藏信息不外露', () => {
   const state = base();
   const shown = view(state);
   assert.equal(shown.fortCount, FORTS);
   assert.equal(shown.forts.length, FORTS);
-  assert.equal(shown.actions.length, (HAND_SIZE + 1) * FORTS + 1, '落点动作 + 一个投降');
+  assert.equal(shown.actions.length, (HAND_SIZE + 1) * FORTS + 2, '落点动作 + 投降 + 结束对局');
   assert.equal(shown.current, 0);
   assert.equal(shown.deckCount, 27);
   assert.equal(shown.finished, false);
@@ -251,6 +251,30 @@ test('对局会正常结束，且 48 张牌始终不重不漏', () => {
     assert.equal(state.forts.every(f => f.cards[0].length <= FORT_LIMIT && f.cards[1].length <= FORT_LIMIT), true);
     assert.equal(state.forts.every(f => f.exchanged === null), true, '这几局都选择不换');
   }
+});
+
+test('可以主动结束对局：不算胜负，标记为 quit', () => {
+  const state = base();
+  const { state: after, events } = act(state, 'quit');
+  assert.equal(after.finished, true);
+  assert.equal(after.quit, true);
+  assert.equal(after.result.outcome, 'quit');
+  assert.match(after.result.text, /结束/);
+  assert.match(events[0], /结束/);
+  assert.deepEqual(view(after).actions, []);
+});
+
+test('换牌阶段也能直接结束对局', () => {
+  const state = base();
+  state.turn = 0;
+  state.hands = [['SJ', 'D2'], ['D3', 'D4']];
+  state.prizes[0] = 'H10';
+  state.forts[0] = fort(['SK', 'SQ'], []);
+  const won = act(state, 'p:SJ:0').state;
+  assert.equal(won.pendingSwap.seat, 0);
+  const { state: after } = act(won, 'quit');
+  assert.equal(after.finished, true);
+  assert.equal(after.pendingSwap, null, '结束时要清掉换牌状态');
 });
 
 test('可以投降：当前行动方直接判负', () => {
