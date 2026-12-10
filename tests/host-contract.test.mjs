@@ -14,9 +14,24 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DECK, seededRandom } from '../src/cards.mjs';
 import { createAdapter } from '../src/rules.mjs';
 
-const gamesRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const gamesRoot = await findGamesRoot();
 const available = await access(join(gamesRoot, 'src', 'table.mjs')).then(() => true, () => false);
 const reason = available ? false : '找不到游戏平台源码：' + gamesRoot;
+
+// 父插件源码可能有两个位置：装进宿主时在 ../../..，
+// 而仓库副本里往上三层是仓库根，需要回退到宿主安装目录。
+async function findGamesRoot() {
+  const candidates = [
+    process.env.WHALELIFE_GAMES_ROOT,
+    fileURLToPath(new URL('../../../', import.meta.url)),
+    'D:\\g-AIchat\\WhaleLife\\plugins\\games\\',
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    const ok = await access(join(candidate, 'src', 'table.mjs')).then(() => true, () => false);
+    if (ok) return candidate;
+  }
+  return candidates[0];
+}
 
 const info = {
   id: 'three-old-cards', title: '三张旧牌', category: '牌类', description: '8 座堡垒',
