@@ -4,8 +4,11 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { apply } from '../index.ts';
+import { apply, migrateOldMatches } from '../index.ts';
 import * as board from '../web/board.js';
 import { act, actionsFor, newGame, view } from '../src/rules.mjs';
 import { seededRandom } from '../src/cards.mjs';
@@ -494,6 +497,41 @@ test('教学内容覆盖牌型、空门与胜负条件', () => {
   const tour = JSON.parse(readFileSync(new URL('../web/tour.json', import.meta.url), 'utf8'));
   assert.ok(Array.isArray(tour.frames) && tour.frames.length >= 8, '回放帧数太少');
   assert.ok(tour.frames.at(-1).view.result, '回放必须能看到终局');
+});
+
+test('升级兼容：给旧存档补上 quit 动作', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'cl-migrate-'));
+  try {
+    const old = {
+      id: 'old', gameId: 'three-old-cards', finished: false,
+      view: { actions: [{ id: 'p:S2:0', label: '落子' }, { id: 'surrender', label: '投降' }] },
+    };
+    const other = { id: 'other', gameId: 'gomoku', finished: false, view: { actions: [] } };
+    const done = {
+      id: 'done', gameId: 'three-old-cards', finished: true,
+      view: { actions: [] },
+    };
+    await writeFile(join(dir, 'old.json'), JSON.stringify(old));
+    await writeFile(join(dir, 'other.json'), JSON.stringify(other));
+    await writeFile(join(dir, 'done.json'), JSON.stringify(done));
+
+    const patched = await migrateOldMatches(new URL('file://' + dir.replace(/\\/g, '/') + '/'));
+    assert.equal(patched, 1, '只该改那一局未结束的三张旧牌');
+
+    const after = JSON.parse(await readFile(join(dir, 'old.json'), 'utf8'));
+    assert.ok(after.view.actions.some(item => item.id === 'quit'), '补上了 quit');
+    assert.equal(after.view.actions.length, 3, '原有动作不能丢');
+
+    const untouched = JSON.parse(await readFile(join(dir, 'other.json'), 'utf8'));
+    assert.equal(untouched.view.actions.length, 0, '别的游戏不动');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('升级兼容：目录不存在时不抛错', async () => {
+  const count = await migrateOldMatches(new URL('file:///D:/no-such-dir-for-test/'));
+  assert.equal(count, 0);
 });
 
 test('席位与结算面板能渲染，缺字段也不抛错', () => {

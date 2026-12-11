@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  * Additional terms under AGPLv3 Section 7: see LICENSE-ADDITIONAL.
  */
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { createAdapter } from './src/rules.mjs';
 import {
   defaultProgress, levelFor, listProgress, listRecent, normalizeProgress, personaKey, recordGame, statsFor,
@@ -36,6 +36,34 @@ const info = {
   seating: { inviteWhale: { default: true } },
 };
 
+// 升级兼容：对局存档里的 view.actions 是开桌那一刻算出来的。
+// 旧版本没有 quit 这个动作，页面却会显示"结束这一局"，
+// 于是平台拿旧动作列表校验就报 400。开桌时补上，不必先打一手。
+export async function migrateOldMatches(dir = new URL('../../../data/matches/', import.meta.url)): Promise<number> {
+  let names: string[] = [];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return 0; // 存档目录还不存在：全新安装，无需迁移
+  }
+  let patched = 0;
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    const url = new URL(name, dir);
+    try {
+      const match = JSON.parse(await readFile(url, 'utf8'));
+      if (match?.gameId !== id || match.finished) continue;
+      if (!Array.isArray(match?.view?.actions)) continue;
+      if (match.view.actions.some((item: any) => item?.id === 'quit')) continue;
+      match.view.actions.push({ id: 'quit', label: '结束这一局' });
+      await writeFile(url, JSON.stringify(match));
+      patched += 1;
+    } catch {
+      // 单个文件读不动/写失败不影响其他对局，也不该拖垮插件加载
+    }
+  }
+  return patched;
+}
 export async function apply(ctx: any) {
   const games = ctx.get('games');
 
@@ -82,6 +110,15 @@ export async function apply(ctx: any) {
     }
     return result;
   };
+
+  // 让升级前开的老对局也能直接收局。
+  // 这里必须等它跑完再注册：否则页面可能先加载、玩家先点，又撞上旧动作列表。
+  try {
+    const migrated = await migrateOldMatches();
+    if (migrated > 0) ctx.logger?.info?.('三张旧牌：已给 ' + migrated + ' 局旧存档补上结束对局动作');
+  } catch {
+    // 迁移失败不该挡住插件加载
+  }
 
   await games.registerGame(info, adapter, ctx.signal);
 
