@@ -1,6 +1,6 @@
 id: three-old-cards
 name: 三张旧牌
-version: 0.12.9
+version: 0.12.10
 apiVersion: "1.0.0"
 description: 48 张牌、8 座堡垒的推理对局。你先摸后打，谁先证明某座堡垒必胜，就能提前拿下它。
 depends: [games, web]

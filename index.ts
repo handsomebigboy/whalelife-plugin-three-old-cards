@@ -39,7 +39,7 @@ const info = {
 // 升级兼容：对局存档里的 view.actions 是开桌那一刻算出来的。
 // 旧版本没有 quit 这个动作，页面却会显示"结束这一局"，
 // 于是平台拿旧动作列表校验就报 400。开桌时补上，不必先打一手。
-export async function migrateOldMatches(dir = new URL('../../../data/matches/', import.meta.url)): Promise<number> {
+export async function migrateOldMatches(dir = new URL('../../data/matches/', import.meta.url)): Promise<number> {
   let names: string[] = [];
   try {
     names = await readdir(dir);
