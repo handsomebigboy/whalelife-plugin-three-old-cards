@@ -70,6 +70,8 @@ export async function apply(ctx: any) {
   // 棋力与战绩：每个人格各自积累，存在本插件自己的 data/ 里。
   // 教学局开关：页面先 POST 到这里，下一次开桌就带教学模式
   let tutorialNext = false;
+  // 群对战：下一局替谁开
+  let guestNext = null;
   let progress = defaultProgress();
   try {
     progress = normalizeProgress(await ctx.config.read(PROGRESS_FILE));
@@ -93,6 +95,10 @@ export async function apply(ctx: any) {
       state.tutorial = true;
       tutorialNext = false;
     }
+    if (guestNext && state && typeof state === 'object') {
+      state.guest = { name: guestNext };
+      guestNext = null;
+    }
     return state;
   };
 
@@ -100,7 +106,7 @@ export async function apply(ctx: any) {
   adapter.act = function act(state: any, action: any) {
     const result = baseAct(state, action);
     // 主动收桌不算对局，别污染战绩。
-    if (!state.finished && result.state?.finished && result.state.result?.outcome !== 'quit' && !result.state.tutorial) {
+    if (!state.finished && result.state?.finished && result.state.result?.outcome !== 'quit' && !result.state.tutorial && !result.state.guest) {
       const key = personaKey(state?.seats?.[1]?.name);
       progress = recordGame(progress, key, {
         outcome: result.state.result?.outcome ?? 'draw',
@@ -123,6 +129,16 @@ export async function apply(ctx: any) {
   await games.registerGame(info, adapter, ctx.signal);
 
   // 教学开关：只接受 POST，页面点「新手引导」时调用
+  // 群对战：页面在开桌之前调用，告诉这次替谁打
+  ctx.web.api(base + 'guest', async (req: any, res: any) => {
+    const chunks: any[] = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    guestNext = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 24) : null;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ ok: true, guest: guestNext }));
+  });
+
   ctx.web.api(base + 'tutorial', (_req: any, res: any) => {
     tutorialNext = true;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');

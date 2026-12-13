@@ -229,10 +229,32 @@ function maybeOfferSwap(state, index, events) {
     + cardLabel(fort.revealed) + '，可以用一张手牌换走它');
 }
 
+
+/** 把 AI 可能写歪的牌面写法拉回内部 id：♠10 / 10♠ / 黑桃10 / s10 都能认。 */
+function normalizeCardToken(raw) {
+  let value = String(raw ?? '').trim();
+  if (!value) return '';
+  value = value.replace(/[\uFE0F\u200D\s]/g, '');
+  value = value
+    .replace(/黑桃/g, 'S')
+    .replace(/红桃/g, 'H')
+    .replace(/梅花/g, 'C')
+    .replace(/方块/g, 'D')
+    .replace(/♠/g, 'S')
+    .replace(/♥/g, 'H')
+    .replace(/♣/g, 'C')
+    .replace(/♦/g, 'D')
+    .toUpperCase();
+  if (/^[SHCD](?:10|[2-9JQK])$/.test(value)) return value;
+  const swapped = /^(10|[2-9JQK])([SHCD])$/.exec(value);
+  if (swapped) return swapped[2] + swapped[1];
+  return value;
+}
+
 function place(state, action) {
   const matched = /^p:([^:]+):(\d+)$/.exec(String(action));
   if (!matched) throw Error('无效的落子动作');
-  const card = matched[1];
+  const card = normalizeCardToken(matched[1]);
   const index = Number(matched[2]);
   if (!Number.isInteger(index) || index < 0 || index >= FORTS) throw Error('堡垒编号无效');
   if (!isCard(card)) throw Error('无效的牌');
@@ -274,7 +296,7 @@ function resolveSwap(state, action) {
   if (matched[1] === '-') {
     events.push(playerName(state, seat) + '没有换走堡垒 ' + (index + 1) + ' 的 ' + cardLabel(prize));
   } else {
-    const card = matched[1];
+    const card = normalizeCardToken(matched[1]);
     if (!isCard(card)) throw Error('无效的牌');
     if (!hands[seat].includes(card)) throw Error('这张牌不在你的手牌里');
     hands[seat] = hands[seat].filter(value => value !== card);
@@ -435,6 +457,7 @@ export function view(state) {
       if (currentSeat(state) === 0) parts.push('轮到你：先点一张手牌，再点一座堡垒。');
       return parts.join(' ') || null;
     })(),    tutorial: Boolean(state.tutorial),
+    guest: state.guest ? { name: state.guest.name } : null,
     tutorialEvents: Array.isArray(state.tutorialEvents) ? state.tutorialEvents.map(item => ({ ...item })) : [],
     rankings: finished ? [...state.seats.keys()].map(seat => ({
       seat,

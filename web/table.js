@@ -242,7 +242,10 @@ function render() {
   }
   updateControls(match);
   const players = match.view?.players ?? [];
-  meta.textContent = (match.view?.tutorial ? '教学局 · 不计战绩 · ' : '') + players.map(player => player.name).join(' vs ')
+  const guestName = match.view?.guest?.name;
+  meta.textContent = (match.view?.tutorial ? '教学局 · 不计战绩 · ' : '')
+    + (guestName ? '群对战 · ' + guestName + ' · 不计战绩 · ' : '')
+    + players.map(player => player.name).join(' vs ')
     + ' · 已放 ' + (match.view?.round ? match.view.round - 1 : 0) + ' 张';
   if (levelLine) {
     const skill = match.view?.level || 1;
@@ -275,6 +278,7 @@ function render() {
   renderChat(match);
   renderAlerts(match);
   if (match.finished) renderSettlement(match);
+  bridge?.onMatch?.(match);
 }
 
 function renderRecord(info) {
@@ -657,3 +661,42 @@ document.addEventListener('visibilitychange', () => {
 
 loadProgress();
 refresh();
+
+// ---- 群对战桥接（插件不存在时静默跳过）----
+let bridge = null;
+import('/plugins/games/qq-table/bridge.js').then(module => {
+  bridge = module.attach({
+    // 只接三张旧牌的指令；五子棋的开局交给五子棋牌桌页
+    game: 'three-old-cards',
+    getMatch: () => current?.match ?? null,
+    place: actionId => place(actionId),
+    say: text => {
+      const match = current?.match;
+      if (!match) return Promise.resolve();
+      return post({ op: 'chat', id: match.id, text, requestId: requestId() });
+    },
+    startGuest: async name => {
+      // 页面可能正在刷新，等它空下来再开局；否则 startGame 会直接 return，指令就丢了
+      const deadline = Date.now() + 8000;
+      while (busy && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 300));
+      await fetch('/plugins/games/three-old-cards/guest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      if (invite) invite.checked = true;
+      await startGame({ inviteWhale: true });
+      // 还是没开起来就说一声，别让群里干等
+      await new Promise(resolve => setTimeout(resolve, 800));
+      if (!current?.match) {
+        await fetch('/plugins/games/qq-table/say', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: '牌桌没开起来：请确认三张旧牌的牌桌页开着，并且没有正在进行的对局。' }),
+        }).catch(() => {});
+      }
+    },
+  });
+}).catch(() => {
+  bridge = null;
+});
