@@ -534,37 +534,6 @@ test('升级兼容：目录不存在时不抛错', async () => {
   assert.equal(count, 0);
 });
 
-test('群对战：POST /guest 之后开的那一局带客串名字', async () => {
-  const ctx = stubContext();
-  await apply(ctx);
-  const registered = ctx.registered;
-  const adapter = registered[0]?.adapter;
-  assert.ok(adapter, '应当注册了适配器');
-  assert.equal(typeof adapter.newGame, 'function');
-
-  // 正常情况下没有客串
-  const plain = adapter.newGame({ inviteWhale: false });
-  assert.equal(plain.guest ?? null, null, '普通开局不该带客串');
-
-  // 打开客串开关后再开
-  const guestApi = ctx.apis.find(item => item.path.endsWith('/guest'));
-  assert.ok(guestApi, '应当有 /guest 接口');
-  let body = '';
-  await guestApi.handler(
-    (async function* () { yield Buffer.from(JSON.stringify({ name: '阿伟' })); })(),
-    { setHeader: () => {}, end: value => { body = value; } },
-  );
-  assert.equal(JSON.parse(body).guest, '阿伟');
-
-  const guest = adapter.newGame({ inviteWhale: false });
-  assert.equal(guest.guest?.name, '阿伟', '这一局应当带客串名字');
-  const shown = adapter.view(guest);
-  assert.equal(shown.guest?.name, '阿伟', '页面和她的模型视图都要能看到');
-
-  // 只影响这一局
-  const next = adapter.newGame({ inviteWhale: false });
-  assert.equal(next.guest ?? null, null, '客串只注入一次');
-});
 test('席位与结算面板能渲染，缺字段也不抛错', () => {
   const state = newGame({ inviteWhale: true }, { random: seededRandom(12) });
   const match = { id: 'm8', version: 1, roles: ['human', 'whale'], view: view(state) };

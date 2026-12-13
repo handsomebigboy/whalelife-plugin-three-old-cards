@@ -457,7 +457,6 @@ export function view(state) {
       if (currentSeat(state) === 0) parts.push('轮到你：先点一张手牌，再点一座堡垒。');
       return parts.join(' ') || null;
     })(),    tutorial: Boolean(state.tutorial),
-    guest: state.guest ? { name: state.guest.name } : null,
     tutorialEvents: Array.isArray(state.tutorialEvents) ? state.tutorialEvents.map(item => ({ ...item })) : [],
     rankings: finished ? [...state.seats.keys()].map(seat => ({
       seat,
